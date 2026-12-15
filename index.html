@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ゆるレイド</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+  :root{
+    --bg:#fdf6ec; --card:#ffffff; --ink:#3a3230; --sub:#8a7f78;
+    --accent:#ff8c5a; --accent2:#ffb347; --hp:#7ec850; --hp-mid:#ffc93c; --hp-low:#ff6b6b;
+    --gauge:#b388ff; --bonus:#ffd54f; --line:#f0e2d0;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  body{margin:0; font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; background:var(--bg); color:var(--ink);}
+  #app{max-width:480px; margin:0 auto; padding:12px 12px 90px;}
+  h1{font-size:22px; margin:6px 0 2px; text-align:center;}
+  .tagline{text-align:center; color:var(--sub); font-size:12px; margin-bottom:10px;}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px; margin-bottom:12px; box-shadow:0 2px 6px rgba(120,80,40,.06);}
+  /* ボス */
+  .boss-head{display:flex; justify-content:space-between; align-items:baseline;}
+  .boss-name{font-size:19px; font-weight:700;}
+  .boss-days{font-size:12px; color:var(--sub);}
+  .boss-visual{text-align:center; font-size:92px; line-height:1.15; padding:6px 0 2px; transition:transform .15s;}
+  .boss-visual.hurt{animation:shake .3s;}
+  .boss-visual.weak{filter:saturate(.6) brightness(.95);}
+  .boss-visual.dying{filter:saturate(.35) brightness(.9); animation:wobble 1.2s infinite;}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+  @keyframes wobble{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg)}}
+  .boss-face{text-align:center; font-size:13px; color:var(--sub); margin-bottom:6px;}
+  .bar{height:14px; background:#f3e7d7; border-radius:99px; overflow:hidden;}
+  .bar > div{height:100%; border-radius:99px; transition:width .4s;}
+  .hp-fill{background:var(--hp);}
+  .gauge-fill{background:var(--gauge);}
+  .bar-label{font-size:11px; color:var(--sub); margin:4px 0 8px; text-align:right;}
+  /* スタミナ */
+  .stamina-row{display:flex; align-items:center; gap:5px; flex-wrap:wrap;}
+  .stamina-row .lbl{font-size:12px; color:var(--sub); margin-right:2px;}
+  .dot{width:22px; height:22px; border-radius:50%; background:var(--accent); display:inline-block;}
+  .dot.small{width:15px; height:15px; background:var(--accent2);}
+  .dot.bonus{background:var(--bonus); border:2px solid #e0a800;}
+  .dot.off{background:#eee2d2;}
+  .next-refill{font-size:11px; color:var(--sub); margin-left:auto;}
+  /* ボタン */
+  .btn-row{display:flex; gap:10px; margin-top:12px;}
+  button{font-family:inherit; border:none; cursor:pointer; border-radius:14px; font-weight:700;}
+  .btn-attack{flex:1; background:var(--accent); color:#fff; font-size:19px; padding:15px 0;}
+  .btn-attack:disabled{background:#d8cfc6;}
+  .btn-special{flex:1; background:#cdbcf5; color:#fff; font-size:17px; padding:15px 0;}
+  .btn-special.ready{background:var(--gauge); animation:pulse 1s infinite;}
+  .btn-special:disabled{background:#ddd6ea;}
+  @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+  .dmg-pop{position:fixed; font-size:30px; font-weight:800; color:var(--accent); pointer-events:none; animation:pop 0.9s ease-out forwards; z-index:60; text-shadow:0 2px 0 #fff;}
+  .dmg-pop.crit{color:#ff5252; font-size:38px;}
+  .dmg-pop.lucky{color:#e0a800; font-size:40px;}
+  @keyframes pop{0%{opacity:0; transform:translateY(8px) scale(.7)}20%{opacity:1; transform:translateY(0) scale(1.15)}100%{opacity:0; transform:translateY(-56px) scale(1)}}
+  /* スタンプ・ログ */
+  .stamp-row{display:flex; gap:8px; margin-top:10px;}
+  .stamp{flex:1; background:#fff7ee; border:1px solid var(--line); padding:8px 0; font-size:13px; border-radius:99px;}
+  .log{max-height:190px; overflow-y:auto; font-size:13px; line-height:1.75;}
+  .log .t{color:var(--sub); font-size:11px; margin-right:6px;}
+  .log .stamp-entry{color:#c77d0a;}
+  /* タブ */
+  .tabs{position:fixed; bottom:0; left:0; right:0; background:#fff; border-top:1px solid var(--line); display:flex; z-index:40;}
+  .tabs button{flex:1; background:none; padding:13px 0 calc(13px + env(safe-area-inset-bottom)); font-size:14px; color:var(--sub);}
+  .tabs button.on{color:var(--accent);}
+  /* モーダル */
+  .overlay{position:fixed; inset:0; background:rgba(50,35,25,.55); display:flex; align-items:center; justify-content:center; z-index:80; padding:16px;}
+  .modal{background:#fff; border-radius:20px; padding:20px; max-width:420px; width:100%; max-height:88vh; overflow-y:auto;}
+  .modal h2{margin:0 0 10px; font-size:18px; text-align:center;}
+  .choice{display:block; width:100%; text-align:left; background:#fff7ee; border:2px solid var(--line); padding:12px; margin-bottom:10px; border-radius:14px; font-size:15px;}
+  .choice:active{border-color:var(--accent);}
+  .choice small{display:block; color:var(--sub); font-weight:400; margin-top:3px; font-size:12px;}
+  .btn-sub{width:100%; background:#f3e7d7; color:var(--ink); padding:12px 0; font-size:15px; margin-top:4px;}
+  .btn-main{width:100%; background:var(--accent); color:#fff; padding:13px 0; font-size:16px; margin-top:8px;}
+  input[type=text]{width:100%; font-size:17px; padding:12px; border:2px solid var(--line); border-radius:12px; font-family:inherit;}
+  /* ルル */
+  .lulu{display:flex; gap:10px; align-items:flex-start;}
+  .lulu .cat{font-size:42px; flex-shrink:0;}
+  .bubble{background:#fff; border:2px solid var(--line); border-radius:14px; padding:10px 12px; font-size:14px; line-height:1.6; position:relative; flex:1;}
+  .diagram{display:flex; justify-content:space-between; text-align:center; font-size:12px; margin:10px 0;}
+  .diagram .slot{background:#fff7ee; border:1px solid var(--line); border-radius:10px; padding:8px 4px; flex:1; margin:0 3px;}
+  .diagram .slot b{display:block; font-size:16px;}
+  .skill-line{display:flex; justify-content:space-between; padding:7px 0; border-bottom:1px dashed var(--line); font-size:14px;}
+  .muted{color:var(--sub); font-size:12px;}
+  .center{text-align:center;}
+  .code-box{background:#fff7ee; border:1px dashed var(--accent2); border-radius:10px; padding:10px; font-size:18px; letter-spacing:2px; text-align:center; font-weight:700; margin:8px 0;}
+  .rank-row{display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px dashed var(--line); font-size:15px;}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="pop-layer"></div>
+<script>
+"use strict";
+/* ================= 定数 ================= */
+const SKILLS = {
+  power:  {name:"強打",           desc:l=>"攻撃力 +"+(3*l),        unit:"攻撃力+3 / Lv"},
+  chain:  {name:"連撃",           desc:l=>(6*l)+"%で追加攻撃",     unit:"確率+6% / Lv"},
+  crit:   {name:"会心",           desc:l=>"会心率 +"+(3*l)+"%",    unit:"会心率+3% / Lv"},
+  lucky:  {name:"ラッキーストライク", desc:l=>[0,2,3,4,6,7][l]+"%で3倍ダメージ", unit:"2→3→4→6→7%"},
+  support:{name:"援護",           desc:l=>"仲間の攻撃 +"+(6*l),     unit:"援護+6 / Lv"},
+  exp:    {name:"経験値の心得",   desc:l=>"経験値 +"+(6*l)+"%",    unit:"経験値+6% / Lv"},
+  focus:  {name:"集中",           desc:l=>"必殺ゲージ +"+l+" 多く溜まる", unit:"ゲージ+1 / Lv"},
+  handy:  {name:"手際の良さ",     desc:l=>(3*l)+"%でスタミナ消費なし", unit:"確率+3% / Lv"},
+};
+const SKILL_KEYS = Object.keys(SKILLS);
+const LUCKY_TABLE = [0,2,3,4,6,7];
+const ROSTER = [
+  {name:"スライムキング", emoji:"👑"}, {name:"大木トレント", emoji:"🌳"},
+  {name:"オーガロード", emoji:"👹"},   {name:"岩ゴーレム", emoji:"🗿"},
+  {name:"ワイバーン", emoji:"🦅"},       {name:"ダークナイト", emoji:"⚔️"},
+  {name:"リッチ", emoji:"💀"},           {name:"キマイラ", emoji:"🦁"},
+  {name:"ベヒーモス", emoji:"🦏"},       {name:"エンシェントドラゴン", emoji:"🐲"},
+];
+const STAMPS = ["すごい","いいね","笑","おつかれ","ふぁいと"];
+const REFILL_HOURS = [6,12,18];
+
+/* ================= 時刻まわり ================= */
+function gameDayStart(d){ const t=new Date(d); t.setHours(6,0,0,0); if(d < t) t.setDate(t.getDate()-1); return t; }
+function dayKey(d){ const g=gameDayStart(d); return g.getFullYear()+"-"+(g.getMonth()+1)+"-"+g.getDate(); }
+function refillSlotsBetween(from, to){
+  // from < slot <= to の回復スロット一覧（6時は「日のリセット」として別扱い）
+  const slots=[];
+  let day = gameDayStart(from);
+  const lastDay = gameDayStart(to);
+  while(day <= lastDay){
+    for(const h of REFILL_HOURS){
+      const s=new Date(day); s.setHours(h,0,0,0);
+      if(s>from && s<=to) slots.push({time:s.getTime(), isReset:(h===6)});
+    }
+    day = new Date(day.getTime()+86400000);
+  }
+  return slots.sort((a,b)=>a.time-b.time);
+}
+
+/* ================= 音 ================= */
+let audioCtx=null;
+function beep(freq, dur, type, vol, when){
+  if(!state || state.settings.mute) return;
+  try{
+    audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
+    const t = audioCtx.currentTime + (when||0);
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type||"square"; o.frequency.setValueAtTime(freq,t);
+    g.gain.setValueAtTime(vol||0.06,t); g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+    o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t+dur);
+  }catch(e){}
+}
+const SFX = {
+  attack(){ beep(220,0.09,"square",0.05); },
+  crit(){ beep(660,0.12,"square",0.07); beep(880,0.14,"square",0.06,0.05); },
+  lucky(){ [523,659,784,1046].forEach((f,i)=>beep(f,0.12,"triangle",0.07,i*0.06)); },
+  special(){ beep(196,0.3,"sawtooth",0.06); beep(392,0.3,"sawtooth",0.05,0.08); },
+  levelup(){ [523,659,784].forEach((f,i)=>beep(f,0.13,"triangle",0.07,i*0.08)); },
+  kill(){ [523,659,784,1046,784,1046].forEach((f,i)=>beep(f,0.16,"triangle",0.07,i*0.1)); },
+};
+
+/* ================= 状態 ================= */
+let state=null, currentCode=null;
+function newRecoveryCode(){
+  const chars="ABCDEFGHJKMNPQRSTUVWXYZ23456789"; let s="";
+  for(let i=0;i<12;i++){ s+=chars[Math.floor(Math.random()*chars.length)]; if(i===3||i===7) s+="-"; }
+  return s;
+}
+function bossMaxHp(level, players){ return Math.round(5600 * players * Math.pow(1.12, level-1)); }
+function bossInfo(level){
+  const idx=(level-1)%ROSTER.length, cycle=Math.floor((level-1)/ROSTER.length);
+  const base=ROSTER[idx];
+  return { name:(cycle>0 ? "真・":"")+base.name, emoji:base.emoji };
+}
+function spawnBoss(level, players, now){
+  const info=bossInfo(level);
+  return { level, name:info.name, emoji:info.emoji, hp:bossMaxHp(level,players), maxHp:bossMaxHp(level,players),
+           spawnDay:dayKey(now), players, defeated:false, lastHitBy:null, damageBy:{} };
+}
+function freshState(nickname, now){
+  const passed = REFILL_HOURS.filter(h=>{ const s=new Date(gameDayStart(now)); s.setHours(h,0,0,0); return s<=now && h!==6; }).length;
+  const st = {
+    nickname, level:1, exp:0, skills:{}, acquired:{}, gauge:0,
+    stamina:3, bonusStamina:passed*3, lastTick:now.getTime(),
+    boss:spawnBoss(1,1,now), bossState:"battle", // battle | cleared(翌日待ち) | thinking(考える日)
+    thinkingFor:null, lastHitCount:0, log:[], results:[], seenResultFor:null,
+    tutorialStep:0, settings:{mute:false}, rerollUsed:false, pendingLevels:0,
+    supportTokens:0, createdAt:now.getTime(),
+  };
+  addLog(st, "system", "「"+st.boss.name+"」が あらわれた！");
+  return st;
+}
+function expNeed(level){ return 300 + 150*(level-1); }
+function save(){
+  if(!currentCode) return;
+  const all = JSON.parse(localStorage.getItem("yr_saves")||"{}");
+  all[currentCode]=state; localStorage.setItem("yr_saves", JSON.stringify(all));
+  localStorage.setItem("yr_current", currentCode);
+}
+function loadByCode(code){
+  const all = JSON.parse(localStorage.getItem("yr_saves")||"{}");
+  return all[code]||null;
+}
+function addLog(st, kind, text){
+  st.log.unshift({t:Date.now(), kind, text});
+  if(st.log.length>80) st.log.length=80;
+}
+</script>
+<script>
+"use strict";
+/* ================= ゲーム進行 ================= */
+function skillLv(k){ return (state && state.skills[k])||0; }
+function attackPower(){ return 100 + 3*skillLv("power") + 2*((state && state.skills.__ap)||0); }
+
+function processTime(now){
+  if(!state) return;
+  const slots = refillSlotsBetween(new Date(state.lastTick), now);
+  for(const s of slots){
+    if(s.isReset){
+      state.stamina = 3; state.bonusStamina = 0;
+      onNewDay(new Date(s.time));
+    } else {
+      if(state.stamina >= 4) state.stamina = Math.min(6, state.stamina+1);
+      else state.stamina = Math.min(6, 3 + Math.min(state.stamina,2));
+      addLog(state,"system","スタミナが回復した");
+    }
+  }
+  state.lastTick = now.getTime();
+}
+function daysSinceSpawn(ref){
+  const a = gameDayStart(new Date(state.boss.spawnDay.replace(/-/g,"/"))).getTime();
+  return Math.round((gameDayStart(ref||new Date()).getTime()-a)/86400000);
+}
+function onNewDay(dayDate){
+  if(state.bossState==="cleared"){
+    state.boss = spawnBoss(state.boss.level+1, state.boss.players, dayDate);
+    state.bossState="battle"; state.gauge=0;
+    addLog(state,"system","新しいボス「"+state.boss.name+"」が あらわれた！");
+  } else if(state.bossState==="battle"){
+    if(daysSinceSpawn(dayDate)>=6 && !state.boss.defeated){
+      state.bossState="thinking"; state.thinkingFor=state.boss.level;
+      addLog(state,"system","ボスを倒せなかった… 今日は「考える日」");
+    }
+  } else if(state.bossState==="thinking"){
+    state.boss.hp = state.boss.maxHp; state.boss.damageBy={};
+    state.boss.spawnDay = dayKey(dayDate); state.bossState="battle"; state.gauge=0;
+    addLog(state,"system","「"+state.boss.name+"」に 再挑戦！");
+  }
+  maybeShowResult();
+}
+function maybeShowResult(){
+  // 敗北時の結果発表：考える日に入った最初の表示で1回
+  if(state.bossState==="thinking" && state.seenResultFor!=="fail-"+state.boss.level){
+    state.seenResultFor="fail-"+state.boss.level;
+    showResult(false);
+  }
+}
+
+/* ================= 戦闘 ================= */
+function rollDamage(isSpecial){
+  const ap = attackPower();
+  let mult = isSpecial?3:1, kind="normal";
+  const luckyP = LUCKY_TABLE[skillLv("lucky")] * (isSpecial?0.5:1);
+  const critP  = (5 + 3*skillLv("crit")) * (isSpecial?0.5:1);
+  const r = Math.random()*100;
+  if(r < luckyP){ mult*=3; kind="lucky"; }
+  else if(r < luckyP + critP){ mult*=2; kind="crit"; }
+  let dmg = Math.round(ap*mult);
+  let chainDmg = 0;
+  const chainP = 6*skillLv("chain") * (isSpecial?0.5:1);
+  if(Math.random()*100 < chainP){ chainDmg = Math.round(ap*0.5); }
+  return {dmg, chainDmg, kind};
+}
+function gainExp(amount){
+  // 経験値の心得＆（将来の新人ボーナスはマルチ時にここで合算）
+  amount = Math.round(amount * (1 + 0.06*skillLv("exp")));
+  state.exp += amount;
+  while(state.exp >= expNeed(state.level)){
+    state.exp -= expNeed(state.level); state.level++; state.pendingLevels++;
+  }
+}
+function doAttack(isSpecial){
+  if(state.bossState!=="battle" || state.boss.defeated) return;
+  if(isSpecial){
+    if(state.gauge<100) return;
+    state.gauge = 0;
+  } else {
+    const total = state.stamina + state.bonusStamina;
+    if(total<=0){ flashLulu("スタミナが ないみたい… 12時・18時・朝6時に 回復するよ"); return; }
+    const freeUse = Math.random()*100 < 3*skillLv("handy");
+    if(!freeUse){
+      if(state.stamina>0) state.stamina--; else state.bonusStamina--;
+    }
+    state.gauge = Math.min(100, state.gauge + 10 + skillLv("focus"));
+  }
+  const {dmg, chainDmg, kind} = rollDamage(isSpecial);
+  let total = dmg + chainDmg;
+  // 援護トークン（仲間からもらった分を消費：マルチ時に有効）
+  let tokenDmg = 0;
+  if(state.supportTokens>0){ tokenDmg = state.supportTokens; total += tokenDmg; state.supportTokens=0; }
+  state.boss.hp = Math.max(0, state.boss.hp - total);
+  state.boss.damageBy[state.nickname] = (state.boss.damageBy[state.nickname]||0) + total;
+  gainExp(total);
+  if(isSpecial) SFX.special(); else if(kind==="lucky") SFX.lucky(); else if(kind==="crit") SFX.crit(); else SFX.attack();
+  showPop(total, kind, isSpecial);
+  let msg = state.nickname+" の攻撃！ "+total+" ダメージ";
+  if(kind==="lucky") msg += "（ラッキー！）"; else if(kind==="crit") msg += "（会心！）";
+  if(chainDmg>0) msg += "（連撃 +"+chainDmg+"）";
+  if(tokenDmg>0) msg += "（援護 +"+tokenDmg+"）";
+  addLog(state,"attack",msg);
+  if(state.tutorialStep===0){ state.tutorialStep=3; }
+  if(state.boss.hp<=0 && !state.boss.defeated){
+    state.boss.defeated = true; state.boss.lastHitBy = state.nickname;
+    state.lastHitCount++;
+    state.bossState="cleared";
+    addLog(state,"system","「"+state.boss.name+"」を 倒した！！");
+    SFX.kill();
+    save(); render();
+    state.seenResultFor="win-"+state.boss.level;
+    showResult(true);
+    return;
+  }
+  save(); render();
+  if(state.pendingLevels>0){ SFX.levelup(); showLevelUp(); }
+}
+function showPop(total, kind, isSpecial){
+  const el=document.createElement("div");
+  el.className="dmg-pop"+(kind==="crit"?" crit":kind==="lucky"?" lucky":"");
+  el.textContent=(isSpecial?"必殺 ":"")+total;
+  el.style.left=(38+Math.random()*24)+"%"; el.style.top="26%";
+  document.getElementById("pop-layer").appendChild(el);
+  setTimeout(()=>el.remove(),950);
+  const bv=document.querySelector(".boss-visual");
+  if(bv){ bv.classList.remove("hurt"); void bv.offsetWidth; bv.classList.add("hurt"); }
+}
+
+/* ================= レベルアップ 3択 ================= */
+let rerollLeft = 0, currentChoices = [];
+function drawChoices(){
+  const pool = SKILL_KEYS.filter(k=>skillLv(k)<5);
+  const picks=[];
+  while(picks.length<Math.min(3,pool.length)){
+    const k = pool[Math.floor(Math.random()*pool.length)];
+    if(!picks.includes(k)) picks.push(k);
+  }
+  if(pool.length===0) picks.push("__ap");
+  return picks;
+}
+function showLevelUp(){
+  rerollLeft = 1; currentChoices = drawChoices();
+  renderChoices();
+}
+function renderChoices(){
+  const app=document.getElementById("app");
+  const old=document.getElementById("lv-overlay"); if(old) old.remove();
+  const ov=document.createElement("div"); ov.className="overlay"; ov.id="lv-overlay";
+  const btns = currentChoices.map(k=>{
+    if(k==="__ap") return '<button class="choice">攻撃力 +2<small>スキルは全部カンスト！ おつかれさま</small></button>';
+    const s=SKILLS[k], cur=skillLv(k);
+    return '<button class="choice" data-k="'+k+'">'+s.name+" Lv"+cur+" → Lv"+(cur+1)+"<small>"+s.desc(cur+1)+"（"+s.unit+"）</small></button>";
+  }).join("");
+  ov.innerHTML = '<div class="modal"><h2>🎉 レベルアップ！ Lv'+state.level+'</h2>'+
+    '<p class="center muted">スキルを 1つ えらんでね</p>'+btns+
+    (rerollLeft>0 ? '<button class="btn-sub" id="reroll">🎲 引き直す（あと'+rerollLeft+'回 無料）</button>' : '')+
+    '</div>';
+  app.appendChild(ov);
+  ov.querySelectorAll(".choice").forEach(b=>b.addEventListener("click",()=>{
+    const k=b.dataset.k;
+    if(k){ state.skills[k]=skillLv(k)+1; state.acquired[k]=true; }
+    else { state.skills.__ap=(state.skills.__ap||0)+1; }
+    state.pendingLevels--;
+    addLog(state,"system","レベルアップ！ "+(k?SKILLS[k].name:"攻撃力+2")+" を覚えた");
+    ov.remove(); save(); render();
+    if(state.pendingLevels>0) showLevelUp();
+    if(state.tutorialStep===3){ state.tutorialStep=4; save(); render(); }
+  }));
+  const rr=document.getElementById("reroll");
+  if(rr) rr.addEventListener("click",()=>{ rerollLeft--; currentChoices=drawChoices(); renderChoices(); });
+}
+
+/* ================= 結果発表 ================= */
+function showResult(won){
+  const b=state.boss;
+  const rows = Object.entries(b.damageBy).sort((a,c)=>c[1]-a[1])
+    .map((e,i)=>'<div class="rank-row"><span>'+(i+1)+"位 "+e[0]+(b.lastHitBy===e[0]?" 👑トドメ":"")+'</span><b>'+e[1].toLocaleString()+"</b></div>").join("");
+  state.results.unshift({level:b.level, name:b.name, won, date:dayKey(new Date()), damageBy:b.damageBy, lastHitBy:b.lastHitBy});
+  const ov=document.createElement("div"); ov.className="overlay"; ov.id="result-overlay";
+  ov.innerHTML='<div class="modal"><h2>'+(won?"🎉 討伐成功！":"💦 討伐ならず…")+'</h2>'+
+    '<p class="center">ボスLv'+b.level+"「"+b.name+"」</p>"+rows+
+    (won?'<p class="center muted">次のボスは 明日 あらわれるよ</p>':'<p class="center muted">今日は「考える日」。スキルの振り直しができるよ</p>')+
+    '<button class="btn-main" id="result-close">閉じる</button></div>';
+  document.getElementById("app").appendChild(ov);
+  document.getElementById("result-close").addEventListener("click",()=>{ ov.remove(); save(); render(); });
+  save();
+}
+</script>
+<script>
+"use strict";
+/* ================= 描画 ================= */
+let tab = "main";
+let luluMsg = null;
+function flashLulu(msg){ luluMsg = msg; render(); setTimeout(()=>{ luluMsg=null; render(); }, 4200); }
+function esc(s){ return String(s).replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+function luluHtml(){
+  let cat="😺", msg="";
+  if(luluMsg){ cat="😺"; msg=luluMsg; }
+  else if(state.tutorialStep===0){ cat="😺"; msg="やっほー！ あーし…じゃなくて ルルだよ。ボスを タップ…じゃなくて「こうげき」ボタンで 攻撃してみて！"; }
+  else if(state.tutorialStep===3){ msg="わぁ、もうすぐ レベルアップかな？ スキルを 1つ 選べるよ。迷ったら 強打が おすすめ！"; }
+  else if(state.tutorialStep===4){ cat="😻"; msg="いい感じ！ あとは スタミナが 回復したら また来てね。回復は 6時・12時・18時だよ"; }
+  else if(state.bossState==="thinking"){ cat="🤔"; msg="今日は「考える日」。自分のページから スキルの 振り直しが できるよ"; }
+  else if(state.bossState==="cleared"){ cat="😻"; msg="討伐おつかれさま！ 次のボスは 明日 出てくるよ"; }
+  else if(state.boss && state.boss.hp/state.boss.maxHp<=0.25){ cat="😼"; msg="ボスが ヨロヨロしてる！ あと少しだよ"; }
+  else { msg="スタミナは 6時・12時・18時に 回復するよ。無理せず ゆるく いこう"; }
+  let diagram="";
+  if(state.tutorialStep===3){
+    diagram='<div class="diagram"><div class="slot"><b>6:00</b>朝のリセット</div><div class="slot"><b>12:00</b>お昼に回復</div><div class="slot"><b>18:00</b>夕方に回復</div></div>';
+  }
+  return '<div class="card lulu"><div class="cat">'+cat+'</div><div class="bubble">'+esc(msg)+diagram+'</div></div>';
+}
+function staminaHtml(){
+  let dots="";
+  for(let i=0;i<3;i++) dots+='<span class="dot'+(i<state.stamina?"":" off")+'"></span>';
+  for(let i=3;i<state.stamina;i++) dots+='<span class="dot small"></span>';
+  for(let i=0;i<state.bonusStamina;i++) dots+='<span class="dot bonus"></span>';
+  const now=new Date(); let next=null;
+  for(let d=0; d<2 && !next; d++){
+    for(const h of REFILL_HOURS){ const s=new Date(now); s.setDate(s.getDate()+d); s.setHours(h,0,0,0); if(s>now){ next=s; break; } }
+  }
+  return '<div class="stamina-row"><span class="lbl">スタミナ</span>'+dots+
+    (next?'<span class="next-refill">次の回復 '+next.getHours()+':00</span>':'')+'</div>';
+}
+function mainHtml(){
+  const b=state.boss;
+  const ratio = b.maxHp? b.hp/b.maxHp : 0;
+  const face = b.defeated ? "💤 倒れた…" : ratio>0.6 ? "😤 元気いっぱい" : ratio>0.3 ? "😖 弱ってきた" : "😵 瀕死！";
+  const hpColor = ratio>0.5 ? "var(--hp)" : ratio>0.25 ? "var(--hp-mid)" : "var(--hp-low)";
+  const daysLeft = state.bossState==="battle" ? Math.max(0, 6-daysSinceSpawn()) : 0;
+  const canAttack = state.bossState==="battle" && !b.defeated && (state.stamina+state.bonusStamina)>0;
+  let bossCard="";
+  if(state.bossState==="cleared"){
+    bossCard='<div class="card center"><div style="font-size:64px">🎉</div><b>「'+esc(b.name)+'」討伐完了！</b><p class="muted">次のボスは 明日の朝6時に あらわれるよ</p></div>';
+  } else if(state.bossState==="thinking"){
+    bossCard='<div class="card center"><div style="font-size:64px">🌙</div><b>今日は「考える日」</b><p class="muted">「'+esc(b.name)+'」には 明日から 再挑戦。自分のページで スキルの振り直しが できるよ</p></div>';
+  } else {
+    bossCard='<div class="card"><div class="boss-head"><span class="boss-name">Lv'+b.level+" "+esc(b.name)+'</span><span class="boss-days">あと '+daysLeft+' 日</span></div>'+
+      '<div class="boss-visual '+(ratio<=0.3?"dying":ratio<=0.6?"weak":"")+'">'+b.emoji+'</div>'+
+      '<div class="boss-face">'+face+'</div>'+
+      '<div class="bar"><div class="hp-fill" style="width:'+(ratio*100)+'%;background:'+hpColor+'"></div></div>'+
+      '<div class="bar-label">ボスの たいりょく</div>'+
+      staminaHtml()+
+      '<div class="bar" style="margin-top:10px"><div class="gauge-fill" style="width:'+state.gauge+'%"></div></div>'+
+      '<div class="bar-label">ひっさつゲージ'+(state.gauge>=100?"（満タン！）":"")+'</div>'+
+      '<div class="btn-row"><button class="btn-attack" id="btn-attack" '+(canAttack?"":"disabled")+'>⚔️ こうげき</button>'+
+      '<button class="btn-special '+(state.gauge>=100?"ready":"")+'" id="btn-special" '+(state.gauge>=100?"":"disabled")+'>✨ ひっさつ</button></div>'+
+      '<div class="stamp-row">'+STAMPS.map(s=>'<button class="stamp" data-stamp="'+s+'">'+s+"</button>").join("")+"</div>"+
+      "</div>";
+  }
+  const logHtml = state.log.map(e=>{
+    const d=new Date(e.t); const ts=(d.getMonth()+1)+"/"+d.getDate()+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+    return '<div class="'+(e.kind==="stamp"?"stamp-entry":"")+'"><span class="t">'+ts+"</span>"+esc(e.text)+"</div>";
+  }).join("");
+  return luluHtml() + bossCard + '<div class="card"><b>みんなのログ</b><div class="log">'+logHtml+"</div></div>";
+}
+function myPageHtml(){
+  const need=expNeed(state.level);
+  const skillLines = SKILL_KEYS.map(k=>{
+    const lv=skillLv(k);
+    return '<div class="skill-line"><span>'+SKILLS[k].name+(state.acquired[k]?"":"（未取得）")+'</span><b>Lv'+lv+"</b></div>";
+  }).join("") + (state.skills.__ap? '<div class="skill-line"><span>攻撃力アップ（カンスト後）</span><b>×'+state.skills.__ap+"</b></div>":"");
+  let respec="";
+  if(state.bossState==="thinking"){
+    const keys=Object.keys(state.acquired);
+    const total=keys.reduce((a,k)=>a+skillLv(k),0)+(state.skills.__ap||0);
+    respec='<div class="card"><b>🔄 スキルの振り直し（考える日だけ）</b><p class="muted">今まで 取ったことのあるスキルの中だけで、合計 '+total+' ポイントを 配り直せるよ</p>'+
+      keys.map(k=>'<div class="skill-line"><span>'+SKILLS[k].name+'</span><span><button data-dec="'+k+'">−</button> <b>Lv'+skillLv(k)+'</b> <button data-inc="'+k+'">＋</button></span></div>').join("")+
+      '<p class="muted" id="respec-left"></p><button class="btn-main" id="respec-save">この構成で決定</button></div>';
+  }
+  const results = state.results.map(r=>'<div class="rank-row"><span>Lv'+r.level+" "+esc(r.name)+'</span><b>'+(r.won?"討伐✅":"失敗💦")+"</b></div>").join("");
+  return '<div class="card"><b>'+esc(state.nickname)+'</b> <span class="muted">Lv'+state.level+'</span>'+
+    '<div class="bar" style="margin-top:8px"><div style="width:'+Math.min(100,state.exp/need*100)+'%;background:var(--accent2)"></div></div>'+
+    '<div class="bar-label">次のレベルまで あと '+(need-state.exp)+'</div>'+
+    '<div class="skill-line"><span>攻撃力</span><b>'+attackPower()+'</b></div>'+
+    '<div class="skill-line"><span>トドメ回数</span><b>'+state.lastHitCount+' 回</b></div></div>'+
+    '<div class="card"><b>スキル</b>'+skillLines+'</div>'+ respec +
+    '<div class="card"><b>これまでの戦績</b>'+(results||'<p class="muted">まだないよ</p>')+'</div>'+
+    '<div class="card"><b>復旧コード</b><p class="muted">機種変やデータ消失の時に必要だよ。スクショして保管してね</p><div class="code-box">'+currentCode+'</div>'+
+    '<label class="muted"><input type="checkbox" id="mute" '+(state.settings.mute?"checked":"")+'> 音を消す</label></div>';
+}
+function render(){
+  const app=document.getElementById("app");
+  if(!state){ renderStart(); return; }
+  processTime(new Date()); save();
+  app.innerHTML = "<h1>ゆるレイド</h1><div class='tagline'>1日すこしずつ、みんなでボスを倒そう</div>" +
+    (tab==="main" ? mainHtml() : myPageHtml()) +
+    '<div class="tabs"><button data-tab="main" class="'+(tab==="main"?"on":"")+'">⚔️ たたかう</button><button data-tab="me" class="'+(tab==="me"?"on":"")+'">🐱 自分のページ</button></div>';
+  const ba=document.getElementById("btn-attack"); if(ba) ba.addEventListener("click",()=>doAttack(false));
+  const bs=document.getElementById("btn-special"); if(bs) bs.addEventListener("click",()=>doAttack(true));
+  app.querySelectorAll("[data-stamp]").forEach(b=>b.addEventListener("click",()=>{
+    addLog(state,"stamp",state.nickname+"："+b.dataset.stamp); save(); render();
+  }));
+  app.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>{ tab=b.dataset.tab; render(); }));
+  const mute=document.getElementById("mute");
+  if(mute) mute.addEventListener("change",()=>{ state.settings.mute=mute.checked; save(); });
+  bindRespec();
+}
+/* 振り直し */
+let respecDraft=null;
+function bindRespec(){
+  const saveBtn=document.getElementById("respec-save"); if(!saveBtn) return;
+  if(!respecDraft) respecDraft=JSON.parse(JSON.stringify(state.skills));
+  const total=Object.keys(state.acquired).reduce((a,k)=>a+(state.skills[k]||0),0)+(state.skills.__ap||0);
+  const used=Object.keys(state.acquired).reduce((a,k)=>a+(respecDraft[k]||0),0)+(respecDraft.__ap||0);
+  const leftEl=document.getElementById("respec-left");
+  const upd=()=>{ const u=Object.keys(state.acquired).reduce((a,k)=>a+(respecDraft[k]||0),0)+(respecDraft.__ap||0); if(leftEl) leftEl.textContent="残り "+(total-u)+" ポイント"; };
+  upd();
+  document.querySelectorAll("[data-inc]").forEach(b=>b.addEventListener("click",()=>{
+    const k=b.dataset.inc; const u=Object.keys(state.acquired).reduce((a,kk)=>a+(respecDraft[kk]||0),0)+(respecDraft.__ap||0);
+    if(u<total && (respecDraft[k]||0)<5){ respecDraft[k]=(respecDraft[k]||0)+1; state.skills=JSON.parse(JSON.stringify(respecDraft)); render(); }
+  }));
+  document.querySelectorAll("[data-dec]").forEach(b=>b.addEventListener("click",()=>{
+    const k=b.dataset.dec; if((respecDraft[k]||0)>0){ respecDraft[k]--; state.skills=JSON.parse(JSON.stringify(respecDraft)); render(); }
+  }));
+  saveBtn.addEventListener("click",()=>{
+    const u=Object.keys(state.acquired).reduce((a,k)=>a+(respecDraft[k]||0),0)+(respecDraft.__ap||0);
+    if(u!==total){ flashLulu("ポイントが "+(total-u)+" あまってるよ。全部 振ってから 決定してね"); return; }
+    state.skills=JSON.parse(JSON.stringify(respecDraft)); respecDraft=null;
+    addLog(state,"system",state.nickname+" が スキルを 振り直した"); save(); render();
+  });
+}
+/* ================= スタート画面 ================= */
+function renderStart(){
+  const app=document.getElementById("app");
+  app.innerHTML="<h1>ゆるレイド</h1><div class='tagline'>1日すこしずつ、みんなでボスを倒そう</div>"+
+   '<div class="card lulu"><div class="cat">😺</div><div class="bubble">はじめまして！ ルルだよ。ニックネームを 決めたら 冒険スタート！</div></div>'+
+   '<div class="card"><b>はじめての人</b><p class="muted">ニックネームを入力してね</p><input type="text" id="nick" maxlength="12" placeholder="ニックネーム"><button class="btn-main" id="start">冒険をはじめる</button></div>'+
+   '<div class="card"><b>復旧コードを持っている人</b><p class="muted">コードを入力すると データが戻るよ</p><input type="text" id="code" maxlength="14" placeholder="XXXX-XXXX-XXXX"><button class="btn-sub" id="recover">復旧する</button></div>';
+  document.getElementById("start").addEventListener("click",()=>{
+    const nick=document.getElementById("nick").value.trim();
+    if(!nick){ alert("ニックネームを入力してね"); return; }
+    currentCode=newRecoveryCode();
+    state=freshState(nick, new Date());
+    save(); render();
+    setTimeout(()=>alert("復旧コードは "+currentCode+" だよ。自分のページにも表示されるから、スクショして保管してね！"),300);
+  });
+  document.getElementById("recover").addEventListener("click",()=>{
+    const code=document.getElementById("code").value.trim().toUpperCase();
+    const found=loadByCode(code);
+    if(!found){ alert("そのコードのデータが見つからなかった…"); return; }
+    currentCode=code; state=found; save(); render();
+  });
+}
+/* ================= 初期化 ================= */
+(function init(){
+  const cur=localStorage.getItem("yr_current");
+  if(cur){ const s=loadByCode(cur); if(s){ currentCode=cur; state=s; } }
+  render();
+  setInterval(()=>{ if(state && !document.getElementById("lv-overlay")) render(); }, 60000);
+})();
+</script>
+</body>
+</html>
